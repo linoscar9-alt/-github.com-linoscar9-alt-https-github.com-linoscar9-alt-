@@ -1,0 +1,1 @@
+{"name": "財務月帳", "short_name": "財務月帳", "start_url": "./", "display": "standalone", "background_color": "#1a1c2c", "theme_color": "#1a1c2c", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}

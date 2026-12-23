@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><title>財務月帳</title>
+<meta name="claude:search" content="個人財務月帳 app。每月輸入資產、負債與支出，自動算出淨值、現金可撐月數、負債比與配置比例。可當記帳本或淨值追蹤表使用。">
+<style>
+:root{box-sizing:border-box;--bg:#f3f6f5;--card:#fff;--ink:#14302b;--mut:#5d716d;--line:#d5dfdc;--acc:#0f766e;--warn:#b45309;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1a18;--card:#172522;--ink:#e3eeeb;--mut:#93a8a3;--line:#2b3d39;--acc:#4fc3b3;--warn:#f0a04b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1a18;--card:#172522;--ink:#e3eeeb;--mut:#93a8a3;--line:#2b3d39;--acc:#4fc3b3;--warn:#f0a04b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans TC",sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+nav{display:flex;gap:8px;margin-bottom:12px}
+button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 10px}
+nav button{flex:1}button[aria-pressed=true],#save{background:var(--acc);color:var(--card);border-color:var(--acc)}
+select{width:100%}
+.box{background:var(--card);border-radius:12px;padding:14px;margin-top:12px}
+.big{font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums}
+.meter{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.meter i{height:14px;border-radius:3px;background:linear-gradient(90deg,var(--warn) var(--f),var(--line) var(--f))}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+summary.r{cursor:pointer}details button{margin:8px 0}.r input{width:9.5em;text-align:right}
+h2{font-size:1rem;margin:0 0 6px}small{color:var(--mut)}
+#save{width:100%;margin-top:12px}
+
+html:root:root{color-scheme:dark;--bg:#1a1c2c;--card:#262b44;--ink:#f4f4f4;--mut:#a7b6d6;--line:#566c86;--acc:#ffcd75;--warn:#ef7d57}
+body{font-family:ui-monospace,Menlo,"PingFang TC",monospace;background-image:radial-gradient(#333c57 1px,transparent 1px);background-size:8px 8px}
+button,select,input{border-radius:0;border:3px solid #000;box-shadow:inset -3px -3px #0006,inset 3px 3px #fff2}
+button{font-weight:700}button:active{transform:translateY(3px);box-shadow:none}
+.box{border-radius:0;border:3px solid #f4f4f4;box-shadow:0 0 0 3px #000,6px 6px 0 3px #0008;margin-top:20px}
+h2{color:var(--acc)}h2::before{content:"▶ "}
+.big{text-shadow:3px 3px 0 #000}
+.meter{padding:3px;background:#000}.meter i{border-radius:0;height:20px;background:linear-gradient(90deg,#38b764 var(--f),#333c57 var(--f))}
+.xp{height:22px;border:3px solid #000;background:repeating-linear-gradient(90deg,transparent 0 8px,#0005 8px 10px),linear-gradient(90deg,#41a6f6 var(--f),#333c57 var(--f))}
+nav{gap:5px}nav button{padding:8px 2px}.ruin{animation:fall .7s steps(6)}@keyframes fall{from{transform:translateY(-16px) rotate(8deg);opacity:.3}}@media(prefers-reduced-motion:reduce){.ruin{animation:none}}</style></head><body><main>
+<nav><button id="t0" aria-pressed="true">總覽</button><button id="t1" aria-pressed="false">月帳</button><button id="t2" aria-pressed="false">投資</button><button id="t3" aria-pressed="false">換匯</button></nav>
+<section id="p2" hidden></section><section id="p3" hidden></section><section id="p4" hidden></section>
+<button id="go" style="width:100%;margin-bottom:12px;background:var(--acc);color:var(--card)">更新資料</button>
+<select id="sel" aria-label="日期"></select>
+<p id="msg" role="status">載入中…</p>
+<section id="p0"></section>
+<section id="p1" hidden></section>
+<div class="box"><h2>備份</h2><button id="exp">複製備份</button><p><textarea id="bak" rows="3" style="width:100%" placeholder="把備份文字貼在這裡"></textarea></p><button id="imp">匯入備份（取代目前資料）</button><p><label class="r"><span>淨值目標</span><input id="goal" inputmode="numeric"></label></p></div></main>
+<script>
+const G=['現金','股票與基金','債券','儲蓄險與外幣','負債'];
+const $=id=>document.getElementById(id),fmt=n=>Math.round(n).toLocaleString('en-US');
+let col,docs=[],cur='',dirty=false,draft=null;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sum=(d,g,f='amt')=>(d.items||[]).filter(x=>g.includes(x.g)).reduce((s,x)=>s+(+x[f]||0),0);
+function calc(d){const a=sum(d,G.slice(0,4)),l=sum(d,['負債']),c=sum(d,['現金']),need=(+d.living||0)+sum(d,['負債'],'pay');return{a,l,c,net:a-l,need,m:need?c/need:0}}
+function pie(title,list){
+ const C=['#38b764','#ffcd75','#41a6f6','#ef7d57','#b55088','#73eff7','#94b0c2'];
+ const L=list.filter(x=>x[1]>0),t=L.reduce((s,x)=>s+x[1],0);let a=0;
+ if(!t)return`<div class="box"><h2>${title}</h2><small>目前沒有金額。</small></div>`;
+ const stops=L.map((x,i)=>`${C[i%C.length]} ${a/t*100}% ${(a+=x[1])/t*100}%`).join(',');
+ return`<div class="box"><h2>${title}　${fmt(t)}</h2>${pix(L,C,t)}`+L.map((x,i)=>row(`<b style="color:${C[i%C.length]}">●</b> ${esc(x[0])}`,`${fmt(x[1])}（${(x[1]/t*100).toFixed(1)}%）`)).join('')+'</div>';
+}
+function pix(L,C,t){let r='';for(let y=0;y<20;y++)for(let x=0;x<20;x++){const dx=x-9.5,dy=y-9.5,d=Math.hypot(dx,dy);if(d>10)continue;const p=(Math.atan2(dx,-dy)/(2*Math.PI)+1)%1;let s=0,i=0;while(i<L.length-1&&p>(s+=L[i][1])/t)i++;r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${d>9?'#000':C[i%C.length]}"/>`}return`<svg role="img" aria-label="圓餅圖" viewBox="0 0 20 20" shape-rendering="crispEdges" style="display:block;width:180px;margin:8px auto">${r}</svg>`}
+function row(k,v){return`<div class="r"><span>${k}</span><span>${v}</span></div>`}
+function draw(){
+ const i=docs.findIndex(d=>d.date===cur),d=docs[i];if(!d)return;
+ const x=calc(d),p=v=>x.a?(v/x.a*100).toFixed(1)+'%':'—',prev=docs[i+1];
+ const bars=[0,1,2,3,4,5].map(n=>`<i style="--f:${Math.max(0,Math.min(1,x.m-n))*100}%"></i>`).join('');
+ const gap=x.need*6-x.c;
+ $('p0').innerHTML=`<div class="box"><h2>HP 現金可撐</h2><div class="big">${x.m.toFixed(1)} 個月</div><div class="meter">${bars}</div><p>${gap>0?`距 6 個月準備金還差 ${fmt(gap)}。先補現金，暫停新買股票。`:'6 個月準備金已達標。'}</p><small>現金 ${fmt(x.c)} ÷ 每月必要支出 ${fmt(x.need)}</small></div>
+ ${store.goal?`<div class="box"><h2>EXP 目標進度</h2><div class="xp" style="--f:${Math.max(0,Math.min(100,x.net/store.goal*100))}%"></div><p>Lv.${Math.max(0,Math.floor(x.net/store.goal*100))}</p><small>淨值 ${fmt(x.net)} ／ 目標 ${fmt(store.goal)}</small></div>`:''}
+ <div class="box"><h2>淨值</h2><div class="big">${fmt(x.net)}</div>${prev?`<small>較上一筆 ${x.net>=calc(prev).net?'+':''}${fmt(x.net-calc(prev).net)}</small>`:''}${row('資產',fmt(x.a))}${row('負債',fmt(x.l))}${row('負債比',p(x.l))}</div>
+ ${pie('資產',G.slice(0,4).map(g=>[g,sum(d,[g])]))}
+ ${pie('負債',d.items.filter(i=>i.g==='負債').map(i=>[i.n||'未命名',+i.amt||0]))}
+ <div class="box"><h2>淨值紀錄</h2>${docs.map(m=>row(m.date,fmt(calc(m).net))).join('')}</div>`;
+ if(!dirty)draft=JSON.parse(JSON.stringify(d));
+ edit();
+}
+function fld(i,k,label,v,type){return`<label class="r"><span>${label}</span><input data-i="${i}" data-k="${k}" ${type} value="${esc(v)}"></label>`}
+const num='inputmode="decimal"';
+function edit(open){
+ const item=(x,i)=>`<details ${i===open?'open':''}><summary class="r"><span>${esc(x.n)||'未命名'}</span><span>${fmt(+x.amt||0)}</span></summary>${fld(i,'n','名稱',x.n,'')}${fld(i,'amt','金額（台幣）',x.amt,num)}${x.g==='負債'?fld(i,'rate','年利率 %',x.rate,num)+fld(i,'pay','每月還款',x.pay,num)+fld(i,'end','到期月份',x.end,'type="month"'):''}${fld(i,'note','備註',x.note,'')}<button data-del="${i}">刪除這一項</button></details>`;
+ $('p1').innerHTML=`<div class="box">${fld('d','date','記帳日期',draft.date,'type="date"')}<small>改日期再儲存會新增一筆，舊紀錄保留。</small>${fld('d','living','每月生活費',draft.living,num)}${fld('d','reserved','指定用途準備金',draft.reserved,num)}</div>`+G.map(g=>`<div class="box"><h2>${g}</h2>${draft.items.map((x,i)=>x.g===g?item(x,i):'').join('')}<button data-add="${g}">新增${g==='負債'?'負債':'項目'}</button></div>`).join('')+'<button id="save">儲存這筆月帳</button>';
+ $('save').onclick=save;
+}
+$('p1').oninput=e=>{const{i,k}=e.target.dataset;if(!k)return;dirty=true;(i==='d'?draft:draft.items[i])[k]=e.target.value};
+$('p1').onclick=e=>{const{add,del}=e.target.dataset;if(add){draft.items.push({g:add,n:'',amt:0});dirty=true;edit(draft.items.length-1)}if(del){draft.items.splice(+del,1);dirty=true;edit();$('msg').textContent='已移除，按「儲存」後生效。'}};
+async function save(){
+ const o=JSON.parse(JSON.stringify(draft));if(!o.date){$('msg').textContent='請先選日期。';return}
+ for(const[t,ks]of[[o,['living','reserved']],...o.items.map(x=>[x,['amt','rate','pay']])])for(const k of ks){if(t[k]===undefined)continue;const n=Number(String(t[k]).replace(/,/g,''));if(!isFinite(n)){$('msg').textContent='金額與利率只能填數字。';return}t[k]=n}
+ try{dirty=false;cur=o.date;await col.doc(o.date).set(o);$('msg').textContent='已儲存 '+o.date}catch(e){dirty=true;$('msg').textContent='儲存失敗，請再按一次。'}
+}
+function tab(n){['p0','p1','p3','p4'].forEach((p,i)=>{$(p).hidden=i!==n;$('t'+i).setAttribute('aria-pressed',i===n)})}
+$('t2').onclick=()=>tab(2);
+let sref,S={fx:0,rows:[]},sdirty=false,ready=false;
+function stocks(){
+ const f=v=>v.toLocaleString('en-US',{maximumFractionDigits:2}),pc=(v,c)=>c?((v/c-1)*100).toFixed(2)+'%':'—';
+ const inp=(i,k,l,v,t)=>`<label class="r"><span>${l}</span><input data-i="${i}" data-k="${k}" ${t||'inputmode="decimal"'} value="${esc(v)}"></label>`;
+ $('p3').innerHTML=[['tw','台股','元'],['us','美股','美元'],['bd','債券','美元']].map(([m,name,u])=>{let V=0,C=0,all=0;
+  const h=S.rows.map((x,i)=>{if(x.m!==m)return'';const v=(+x.q||0)*(+x.price||0)/(m==='bd'?100:1),c=+x.cost||0;all+=v;if(c){V+=v;C+=c}
+   return`<details><summary class="r"><span>${esc(x.s)||'新項目'}<br><small>市值 ${f(v)}</small></span><span>${pc(v,c)}</span></summary>${inp(i,'s',m==='bd'?'債券名稱':'代號',x.s,' ')}${inp(i,'q',m==='bd'?'面額（美元）':'股數',x.q)}${inp(i,'cost','總成本（'+u+'）',x.cost)}${inp(i,'price',m==='bd'?'市價（面額的 %）':'現價',x.price)}${m==='bd'?inp(i,'rate','票面利率 %',x.rate||'')+inp(i,'end','到期月份',x.end||'','type="month"'):''}<small>價格日期：${esc(x.at)||'未更新'}</small><br><button data-del="${i}">刪除</button></details>`}).join('');
+  return`<div class="box"><h2>${name}</h2>${row('市值（'+u+'）',f(all))}${m!=='tw'?row('折合台幣',fmt(all*(+S.fx||0))):''}${m==='bd'?row('每年票息（美元）',f(S.rows.reduce((t,x)=>t+(x.m==='bd'?(+String(x.q).replace(/,/g,'')||0)*(+x.rate||0)/100:0),0))):''}${row('報酬率（有填成本者）',pc(V,C))}${h}<button data-add="${m}">新增${name}</button></div>`}).join('')+`<div class="box">${inp('fx','fx','美元匯率',S.fx)}<small>報酬率未含配息與賣出費用。</small></div><button id="ssave" style="width:100%;margin-top:12px">儲存投資</button><p id="smsg" role="status"></p>`;
+}
+$('p3').oninput=e=>{const{i,k}=e.target.dataset;if(!k)return;sdirty=true;if(i==='fx')S.fx=e.target.value;else{S.rows[i][k]=e.target.value;if(k==='price')S.rows[i].at=new Date().toLocaleDateString('en-CA')+' 手動'}};
+$('p3').onclick=async e=>{const{add,del}=e.target.dataset;
+ if(add){S.rows.push({m:add,s:'',q:'',cost:'',price:'',at:''});sdirty=true;stocks()}
+ if(del){S.rows.splice(+del,1);sdirty=true;stocks();$('smsg').textContent='已移除，儲存後生效。'}
+ if(e.target.id==='ssave'){if(!ready){$('smsg').textContent='資料還沒載入。';return}
+  const o=JSON.parse(JSON.stringify(S));for(const[t,ks]of[[o,['fx']],...o.rows.map(x=>[x,['q','cost','price']])])for(const k of ks){const n=Number(String(t[k]).replace(/,/g,''));if(!isFinite(n)){$('smsg').textContent='數量與金額只能填數字。';return}t[k]=n}
+  try{await sref.set(o);sdirty=false;S=o;stocks();$('smsg').textContent='已儲存'}catch(err){$('smsg').textContent='儲存失敗，請再按一次。'}}
+};
+$('t0').onclick=()=>tab(0);$('t1').onclick=()=>tab(1);
+$('sel').onchange=e=>{cur=e.target.value;dirty=false;$('msg').textContent='';draw()};
+let w=null;
+function show(on){$('p2').hidden=!on;for(const e of [document.querySelector('nav'),$('go'),$('sel'),$('msg')])e.hidden=on;if(on){$('p0').hidden=$('p1').hidden=$('p3').hidden=$('p4').hidden=true}else{dirty=false;tab(0);draw()}}
+function start(){
+ if(!docs[0]){$('msg').textContent='資料還沒載入，請稍候。';return}
+ const o=JSON.parse(JSON.stringify(docs[0]));
+ const list=o.items.map(x=>({t:x,k:'amt',n:(x.n||'未命名')+(x.g==='負債'?'（剩餘本金）':''),g:x.g}));
+ list.push({t:o,k:'living',n:'每月生活費',g:'支出'},{t:o,k:'reserved',n:'指定用途準備金',g:'支出'});
+ list.forEach(f=>f.old=+f.t[f.k]||0);
+ w={o,list,i:-1,from:docs[0].date};show(true);step();
+}
+function step(){
+ const{list,i}=w,n=list.length;let h;
+ if(i<0)h=`<h2>這次要更新 ${n} 項</h2><small>上次紀錄：${esc(w.from)}。沒變的項目可直接按下一項。</small>`+list.map(f=>row(esc(f.g)+'・'+esc(f.n),fmt(f.old))).join('');
+ else if(i<n){const f=list[i];h=`<small>第 ${i+1}／${n} 項，${esc(f.g)}</small><h2>${esc(f.n)}</h2><p>上次：${fmt(f.old)}</p><input id="val" inputmode="decimal" style="width:100%" aria-label="新金額" placeholder="留白表示不變" value="${f.t[f.k]!==f.old?esc(f.t[f.k]):''}"><p id="err" role="alert"></p>`}
+ else{const c=list.filter(f=>f.t[f.k]!==f.old);h=`<h2>確認 ${c.length} 項變動</h2>`+c.map(f=>row(esc(f.n),fmt(f.old)+' 改為 '+fmt(f.t[f.k]))).join('')+row('更新後淨值',fmt(calc(w.o).net))+'<p id="err" role="alert"></p>'}
+ $('p2').innerHTML=`<div class="box">${h}</div><p style="display:flex;gap:8px"><button id="quit">取消</button>${i>=0?'<button id="back">上一項</button>':''}${i>=0&&i<n?'<button id="done">完成</button>':''}<button id="next" style="flex:1">${i<0?'開始輸入':i<n?'下一項':'儲存'}</button></p>`;
+ $('quit').onclick=()=>show(false);
+ if(i>=0)$('back').onclick=()=>{w.i--;step()};
+ $('next').onclick=next;
+ if($('done'))$('done').onclick=()=>{const f=w.list[w.i],s=$('val').value.trim().replace(/,/g,''),x=s===''?f.old:Number(s);if(!isFinite(x)){$('err').textContent='只能填數字。';return}f.t[f.k]=x;w.i=w.list.length;step();next()};
+ const v=$('val');if(v){v.focus();v.onkeydown=e=>{if(e.key==='Enter')next()}}
+}
+async function next(){
+ const{list,i,o}=w;
+ if(i>=list.length){o.date=new Date().toLocaleDateString('en-CA');$('next').disabled=true;
+  try{cur=o.date;await col.doc(o.date).set(o);show(false);$('msg').textContent='已儲存 '+o.date}catch(e){$('next').disabled=false;$('err').textContent='儲存失敗，請再按一次。'}return}
+ if(i>=0){const f=list[i],s=$('val').value.trim().replace(/,/g,''),x=s===''?f.old:Number(s);if(!isFinite(x)){$('err').textContent='只能填數字。';return}f.t[f.k]=x}
+ w.i++;step();
+}
+$('go').onclick=start;
+const KEY='money-ledger';
+let store={months:{},portfolio:null,fxlog:[]},watch;
+try{store=JSON.parse(localStorage.getItem(KEY))||store}catch(e){}
+store.fxlog=store.fxlog||[];
+function persist(n){try{localStorage.setItem(KEY,JSON.stringify(n))}catch(e){$('msg').textContent='手機儲存失敗。';throw e}store=n}
+function paint(){
+ docs=Object.values(store.months).sort((a,b)=>b.date.localeCompare(a.date));
+ if(!docs.some(d=>d.date===cur))cur=docs[0]?docs[0].date:'';
+ $('sel').replaceChildren(...docs.map(d=>new Option(d.date,d.date,false,d.date===cur)));
+ $('msg').textContent=docs.length?'':'還沒有資料，請到最下方貼上備份並匯入。';
+ if(!docs.length){$('p0').innerHTML=$('p1').innerHTML=''}
+ if(store.portfolio)S=JSON.parse(JSON.stringify(store.portfolio));
+ ready=true;stocks();if(!dirty)draw();
+}
+col={doc:d=>({set:async o=>{persist({...store,months:{...store.months,[d]:o}});setTimeout(paint)}})};
+sref={set:async o=>persist({...store,portfolio:o})};
+$('exp').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(store));$('msg').textContent='備份已複製，請貼到備忘錄。'}catch(e){$('bak').value=JSON.stringify(store);$('msg').textContent='請全選下方文字框複製。'}scrollTo(0,0)};
+$('imp').onclick=()=>{
+ try{const n=JSON.parse($('bak').value.trim()),D=/^\d{4}-\d{2}-\d{2}$/;
+  if(!Object.entries(n.months).every(([k,v])=>D.test(k)&&v.date===k&&Array.isArray(v.items)))throw 0;
+  n.fxlog=(n.fxlog||[]).filter(x=>x.d===''||D.test(x.d));delete n.copy;
+  persist(n);dirty=sdirty=false;cur='';paint();$('msg').textContent='已匯入。';$('bak').value='';
+ }catch(x){$('msg').textContent='匯入失敗，請確認貼上的是完整備份文字。'}
+ scrollTo(0,0);
+};
+$('goal').value=store.goal||'';
+$('goal').onchange=e=>{persist({...store,goal:Number(e.target.value.replace(/,/g,''))||0});if(docs.length)draw()};
+let cc='USD';
+const q4=(t,f)=>f?(t/f).toFixed(3):'—',nf=v=>v.toLocaleString('en-US',{maximumFractionDigits:2}),roc=d=>d?(+d.slice(0,4)-1911)+d.slice(4).replace(/-/g,'/'):'日期不明';
+function fxDraw(){
+ const L=store.fxlog.map((x,i)=>({...x,i})).filter(x=>x.c===cc).sort((a,b)=>b.d.localeCompare(a.d));
+ const agg=l=>l.reduce((a,x)=>{const k=x.s?-1:1;a.nt+=k*x.t;a.nf+=k*x.f;if(!x.s){a.t+=x.t;a.f+=x.f}else{a.st+=x.t;a.sf+=x.f}return a},{t:0,f:0,st:0,sf:0,nt:0,nf:0});
+ const all=agg(L),ys=[...new Set(L.map(x=>x.d?String(+x.d.slice(0,4)-1911):'日期不明'))];
+ $('p4').innerHTML=`<div class="box"><select id="cc"><option ${cc==='USD'?'selected':''}>USD</option><option ${cc==='AUD'?'selected':''}>AUD</option></select><h2>累計買入均價</h2><div class="big">${q4(all.t,all.f)}</div>${row('扣除結售後均價',q4(all.nt,all.nf))}${row('淨換入外幣',nf(all.nf))}${row('淨投入台幣',nf(Math.round(all.nt)))}</div>
+ <div class="box"><h2>新增一筆</h2><label class="r"><span>日期</span><input type="date" id="fd"></label><label class="r"><span>類型</span><select id="fs" style="width:9.5em"><option value="0">買入外幣</option><option value="1">結售回台幣</option></select></label><label class="r"><span>台幣金額</span><input id="ft" inputmode="decimal"></label><label class="r"><span>外幣金額</span><input id="ff" inputmode="decimal"></label><label class="r"><span>備註</span><input id="fn"></label><button id="fadd">儲存這筆換匯</button><p id="ferr" role="alert"></p></div>`+
+ ys.map(y=>{const l=L.filter(x=>(x.d?String(+x.d.slice(0,4)-1911):'日期不明')===y),a=agg(l);return`<div class="box"><h2>${y==='日期不明'?y:y+' 年'}</h2>${row('買入均價',q4(a.t,a.f))}${a.sf?row('結售均價',q4(a.st,a.sf)):''}<details><summary>明細 ${l.length} 筆</summary>${l.map(x=>`<div class="r"><span>${roc(x.d)} ${x.s?'結售':'買入'}<br><small>${nf(x.f)}，台幣 ${nf(Math.round(x.t))} ${esc(x.n)}</small></span><span>${q4(x.t,x.f)}<br><button data-fx="${x.i}">刪除</button></span></div>`).join('')}</details></div>`}).join('');
+}
+function fxSave(l){persist({...store,fxlog:l});setTimeout(fxDraw)}
+$('p4').onchange=e=>{if(e.target.id==='cc'){cc=e.target.value;fxDraw()}};
+$('p4').onclick=e=>{const d=e.target.dataset.fx;
+ if(d!==undefined){if(e.target.textContent==='刪除'){e.target.textContent='再按一次';return}fxSave(store.fxlog.filter((x,i)=>i!==+d))}
+ if(e.target.id==='fadd'){const t=Number($('ft').value.replace(/,/g,'')),f=Number($('ff').value.replace(/,/g,''));
+  if(!$('fd').value||!(t>0)||!(f>0)){$('ferr').textContent='請填日期、台幣和外幣金額。';return}
+  fxSave([...store.fxlog,{c:cc,d:$('fd').value,s:+$('fs').value,t,f,n:$('fn').value}])}
+};
+$('t3').onclick=()=>{tab(3);fxDraw()};
+
+
+paint();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
