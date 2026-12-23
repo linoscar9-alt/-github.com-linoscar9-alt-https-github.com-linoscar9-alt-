@@ -141,10 +141,11 @@ store.fxlog=store.fxlog||[];
 function persist(n){try{localStorage.setItem(KEY,JSON.stringify(n))}catch(e){$('msg').textContent='手機儲存失敗。';throw e}store=n}
 function paint(){
  docs=Object.values(store.months).sort((a,b)=>b.date.localeCompare(a.date));
+ const blank=!docs.length;
+ if(blank)docs=[{date:new Date().toLocaleDateString('en-CA'),living:0,reserved:0,items:[['現金','現金'],['現金','銀行存款'],['股票與基金','台股'],['股票與基金','美股'],['債券','債券'],['儲蓄險與外幣','儲蓄險'],['負債','貸款']].map(([g,n])=>g==='負債'?{g,n,amt:0,rate:0,pay:0,end:''}:{g,n,amt:0})}];
  if(!docs.some(d=>d.date===cur))cur=docs[0]?docs[0].date:'';
  $('sel').replaceChildren(...docs.map(d=>new Option(d.date,d.date,false,d.date===cur)));
- $('msg').textContent=docs.length?'':'還沒有資料，請到最下方貼上備份並匯入。';
- if(!docs.length){$('p0').innerHTML=$('p1').innerHTML=''}
+ $('msg').textContent=blank?'按「更新資料」或到「月帳」輸入金額，儲存後就會記住。':'';
  if(store.portfolio)S=JSON.parse(JSON.stringify(store.portfolio));
  ready=true;stocks();if(!dirty)draw();
 }
