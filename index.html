@@ -80,7 +80,7 @@ body.full #again,body.full #rb,body.full #size{margin-top:env(safe-area-inset-to
 <p class="dim">測試用的雪（不寫入帳本，重開 app 就消失）</p>
 <div class="tools"><button data-test="1000000">+100 萬</button><button data-test="10000000">+1,000 萬</button><button data-test="100000000">+1 億</button><button data-test="0">清除</button></div>
 <p id="left" class="dim"></p>
-<p class="dim">點一下畫面會朝那裡丟小雪球。抓起雪球畫圈直到冒出星光，再往旁邊或往上甩，就是旋球。在空地左右滑動，滾出雪球；放開手後，再抓起它往上甩，才能丟出去。小球放到大球上可堆雪人，建築按鈕拖進雪地建造。把滾好的雪球拖到投雪機上裝填，長按投雪機再放開就發射，按越久丟越遠，按住時左右移動可瞄準。</p>
+<p class="dim">雪球要來回滾，外圈藍線轉滿一圈才能丟。抓起雪球畫圈直到冒出星光，再往旁邊或往上甩，就是旋球。在空地左右滑動，滾出雪球；放開手後，再抓起它往上甩，才能丟出去。小球放到大球上可堆雪人，建築按鈕拖進雪地建造。把滾好的雪球拖到投雪機上裝填，長按投雪機再放開就發射，按越久丟越遠，按住時左右移動可瞄準。</p>
 </section>
 
 <h2 id="h-inv">投資部位（含債券）</h2>
@@ -209,15 +209,16 @@ c.onpointermove=e=>{if(!last)return;const p=pos(e),dx=p.x-last.x,dy=p.y-last.y,t
  vx=dx/t*16;vy=dy/t*16;when=e.timeStamp;last=p;
  {const a=Math.atan2(dy,dx),v=Math.hypot(vx,vy);if(ang!==null){const da=Math.atan2(Math.sin(a-ang),Math.cos(a-ang));if(Math.abs(da)<2.4&&Math.abs(da)>.04){if(turn*da<0&&Math.abs(da)>.3)turn=0;turn=Math.max(-20,Math.min(20,turn+da));spinT=Date.now()}}ang=a;if(v>=spd||e.timeStamp-spdT>180){spd=v;spdT=e.timeStamp}}if(vy<=peak||e.timeStamp-peakT>150){peak=vy;peakT=e.timeStamp}if(charge){charge.dx=p.x-charge.x;return}if(moving){Object.assign(moving,clamp(p));return}if(!held)return;
  held.x=p.x;held.y=held.ready?p.y+26:Math.min(held.fresh?G:H,p.y+R(held.p[0]));
- if(!held.ready&&held.p.length==1&&held.y>G-6&&Math.abs(turn)<4){held.roll=(held.roll||0)+Math.abs(dx);held.p[0]+=Math.max(0,Math.min(Math.abs(dx)*S*.0005,S-used()));trail.push({x:held.x,w:R(held.p[0])});if(trail.length>90)trail.shift()}};
+ if(!held.ready&&held.p.length==1&&held.y>G-6&&Math.abs(turn)<4){held.roll=(held.roll||0)+Math.abs(dx);held.p[0]+=Math.max(0,Math.min(Math.abs(dx)*S*.00012,S-used()));trail.push({x:held.x,w:R(held.p[0])});if(trail.length>90)trail.shift()}};
 c.onpointerup=c.onpointercancel=e=>{const o=held,mv=moving;held=moving=last=null;
  if(charge){const {m,t,dx}=charge,ms=Date.now()-t;charge=null;if(e.type!='pointerup'||ms<250)return;
   const pw=14+Math.min(ms/1500,1)*16,vz=pw*2.4;spent+=m.load;m.load=0;fly.push({p:[],man:m.parts&&m.parts.length>1?m.parts:null,ms:m.parts?fit(m.parts):1,r:18,X:m.x+21-W/2,h:G-(m.y-42),z:0,vX:vz*Math.max(-.6,Math.min(.6,dx/150)),vh:pw*.36,vz,spin:0});window.sfx?.('throw');return}
  const tp=tap;tap=null;
- if(tp&&!tp.far&&e.type=='pointerup'&&Date.now()-tp.t<250&&!mv&&(!o||o.fresh)){if(o)balls.splice(balls.indexOf(o),1);quick(tp.p);return}
+ if(tp&&!tp.far&&e.type=='pointerup'&&Date.now()-tp.t<250&&!mv&&(!o||o.fresh)){if(o)balls.splice(balls.indexOf(o),1);return}
  if(!o)return;
- if(e.type=='pointerup'&&!o.ready&&!o.fresh){const q=pos(e),m=made.find(m=>m.i==2&&!m.load&&Math.abs(q.x-m.x)<45&&Math.abs(q.y-(m.y-30))<55);
-  if(m){m.load=o.p.reduce((a,b)=>a+b,0);m.parts=o.p.slice();balls.splice(balls.indexOf(o),1);window.sfx?.('build');return}}const ready=!o.fresh;o.fresh=false;
+ const ready=!o.fresh&&((o.roll||0)>=250||o.p.length>1);o.fresh=false;
+ if(e.type=='pointerup'&&!o.ready&&ready){const q=pos(e),m=made.find(m=>m.i==2&&!m.load&&Math.abs(q.x-m.x)<45&&Math.abs(q.y-(m.y-30))<55);
+  if(m){m.load=o.p.reduce((a,b)=>a+b,0);m.parts=o.p.slice();balls.splice(balls.indexOf(o),1);window.sfx?.('build');return}}
  const up=e.timeStamp-peakT<220?Math.min(vy,peak):0;
  if(ready&&e.type=='pointerup'&&spinning()&&(up<-6||(spd>5&&e.timeStamp-spdT<260))){curveThrow(o);return}
  if(ready&&e.type=='pointerup'&&up<-6){const pw=Math.max(12,Math.min(-up,30)),vz=pw*2.4,r=rad(o);
@@ -379,9 +380,9 @@ function curveThrow(o){const t=lock()||kids[0],r=rad(o),X0=o.x-W/2,h=G-(o.y-r),T
  fly.push({p:[],man:o.p.length>1?o.p.slice():null,ms:1,r,X:X0,h,z:0,vX:0,vh:(100-h)/T+.35*(T-1)/2,vz:t.z/T+.01,spin:0,arc:{t,off:end-t.X,X0,end,A:dir*.42*W*(F+t.z/2)/F,T,n:0}});turn=0;window.sfx?.('throw')}
 function star(a,b,r,al){x.globalAlpha=al;x.fillStyle='#fff';x.shadowColor='#5fb8ff';x.shadowBlur=10;x.beginPath();for(let i=0;i<8;i++){const q=i*.785,d=i%2?r*.28:r;x[i?'lineTo':'moveTo'](a+Math.cos(q)*d,b+Math.sin(q)*d)}x.fill();x.shadowBlur=0;x.globalAlpha=1}
 const spark=(a,b,v)=>{if(sparks.length<60)sparks.push({x:a+(Math.random()-.5)*v,y:b+(Math.random()-.5)*v,vx:(Math.random()-.5)*1.5,vy:Math.random()*1.5,r:3+Math.random()*7,n:28})};
-function lockRing(){if(!held||held.fresh)return;const t=lock();if(!t)return;const a=prj(t.X,100,t.z),R0=Math.max(22,130*a.k),u=1-(performance.now()%1600)/1600;
+function lockRing(){if(!held||held.fresh||((held.roll||0)<250&&held.p.length<2))return;const t=lock();if(!t)return;const a=prj(t.X,100,t.z),R0=Math.max(22,130*a.k),u=1-(performance.now()%1600)/1600;
  x.lineWidth=2;x.strokeStyle='rgba(255,255,255,.95)';x.beginPath();x.arc(a.x,a.y,R0,0,7);x.stroke();x.lineWidth=3;x.strokeStyle='#f5c400';x.beginPath();x.arc(a.x,a.y,R0*(.2+.8*u),0,7);x.stroke()}
-function spinFx(){if(!held||!spinning())return;const d=Math.sign(turn),r=rad(held),cx=held.x,cy=held.y-r;held.rot=(held.rot||0)+d*.32;draw(held);
+function spinFx(){if(!held||held.fresh||((held.roll||0)<250&&held.p.length<2)||!spinning())return;const d=Math.sign(turn),r=rad(held),cx=held.x,cy=held.y-r;held.rot=(held.rot||0)+d*.32;draw(held);
  const q=held.rot;x.lineCap='round';x.lineWidth=Math.max(2,r*.13);x.strokeStyle='rgba(95,160,215,.6)';for(const k of[0,3.14]){x.beginPath();x.arc(cx,cy,r*.62,q+k,q+k+1.7);x.stroke()}
  x.strokeStyle='rgba(90,120,160,.55)';x.lineWidth=2;for(const [k,m] of[[0,1.2],[0,1.36],[3.14,1.2],[3.14,1.36]]){x.beginPath();x.arc(cx,cy,r*m,q*.3+k-.3,q*.3+k+.3);x.stroke()}
  if(Math.random()<.6)spark(cx,cy+r*.6,r*2.6)}
@@ -412,7 +413,7 @@ function loop(){
  if(idle){spent=Math.max(0,spent-S/600);balls.forEach(o=>o.cover=(o.cover||0)+1/1200);made.forEach(m=>{if(m.i==0)m.sag=(m.sag||0)+1/1200});
   balls=balls.filter(o=>o.cover<1);made=made.filter(m=>!(m.sag>=1))}
  lockRing();
- balls.forEach(o=>{draw(o);if(o.cover)heap(o.x,o.y+3,R(o.p[0])*1.5,(tall(o)+8)*o.cover)});spinFx();
+ balls.forEach(o=>{draw(o);if(o.p.length<2&&(o.roll||0)<250){x.strokeStyle='#2f74b5';x.lineWidth=3;x.beginPath();x.arc(o.x,o.y-R(o.p[0]),R(o.p[0])+5,-1.57,-1.57+6.283*(o.roll||0)/250);x.stroke()}if(o.cover)heap(o.x,o.y+3,R(o.p[0])*1.5,(tall(o)+8)*o.cover)});spinFx();
  fly.filter(o=>o.z<600).forEach(shotDraw);
  bits=bits.filter(b=>{b.x+=b.vx;b.y+=b.vy;b.vy+=.35;dot(b.x,b.y,2.5,b.c||'#fff');return--b.t>0});
  incoming.filter(o=>o.z<600).forEach(enemyDraw);
